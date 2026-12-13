@@ -5,6 +5,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,7 +34,7 @@ jobs:
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <application android:label="Meu Launcher">
+            <application android:label="RustyBed">
               <activity android:name=".MainActivity" android:exported="true"
                   android:screenOrientation="sensorLandscape"
                   android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
@@ -57,7 +60,7 @@ jobs:
           import android.widget.Toast;
 
           public class MainActivity extends Activity {
-              static final int RED = 0xFFDC2832, GREEN = 0xFF6EDC46;
+              static final int OURO = 0xFFF2B632, GREEN = 0xFF6EDC46;
 
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
@@ -78,16 +81,23 @@ jobs:
                   final Paint p = new Paint();
                   // nome, x, y, largura, altura (fração da tela)
                   final Object[][] botoes = {
-                      {"Home", .02f, .03f, .09f, .09f}, {"Mods", .11f, .03f, .09f, .09f},
-                      {"Community", .20f, .03f, .13f, .09f}, {"Cosmetics", .33f, .03f, .13f, .09f},
-                      {"Hosting", .46f, .03f, .11f, .09f}, {"Zeqa", .64f, .03f, .10f, .09f},
+                      {"RustyBed", .00f, .03f, .10f, .09f}, {"Home", .10f, .03f, .07f, .09f},
+                      {"Mods", .17f, .03f, .07f, .09f}, {"Community", .24f, .03f, .13f, .09f},
+                      {"Cosmetics", .37f, .03f, .13f, .09f}, {"Hosting", .50f, .03f, .11f, .09f},
+                      {"Zeqa", .64f, .03f, .10f, .09f},
                       {"Conta", .74f, .03f, .10f, .09f}, {"Store", .86f, .03f, .12f, .09f},
                       {"Partida Ranqueada", .29f, .67f, .42f, .13f},
                       {"Começar", .29f, .82f, .19f, .11f}, {"≡", .49f, .82f, .06f, .11f},
                       {"Ranks", .56f, .82f, .15f, .11f}
                   };
 
-                  Tela(Context c) { super(c); }
+                  Bitmap fundo;
+                  
+                  Tela(Context c) {
+                      super(c);
+                      try { fundo = BitmapFactory.decodeStream(c.getAssets().open("fundo.png")); }
+                      catch (Exception e) { fundo = null; }
+                  }
 
                   void caixa(Canvas c, int cor, float x, float y, float w, float h) {
                       p.setColor(cor);
@@ -96,15 +106,28 @@ jobs:
 
                   @Override protected void onDraw(Canvas c) {
                       float W = getWidth(), H = getHeight();
-                      c.drawColor(0xFF160A0C);
+                      // fundo original: céu dourado, estrelas e montanhas
+                      p.setShader(new LinearGradient(0, 0, 0, H, 0xFF12101C, 0xFF8A5A12, Shader.TileMode.CLAMP));
+                      c.drawRect(0, 0, W, H, p);
+                      p.setShader(null);
+                      for (int i = 0; i < 40; i++)
+                          caixa(c, 0x99FFE9A8, (i * 137 % 100) * W / 100, (i * 53 % 45) * H / 100, H * .006f, H * .006f);
+                      float[] picos = {.62f, .50f, .66f, .46f, .60f, .53f, .68f, .48f, .63f};
+                      Path serra = new Path();
+                      serra.moveTo(0, H);
+                      for (int i = 0; i < picos.length; i++) serra.lineTo(i * W / 8, picos[i] * H);
+                      serra.lineTo(W, H);
+                      p.setColor(0xFF241A0E);
+                      c.drawPath(serra, p);
                       p.setTextAlign(Paint.Align.CENTER);
                       p.setFakeBoldText(true);
+                      if (fundo != null) c.drawBitmap(fundo, null, new RectF(0, 0, W, H), p);
                       for (Object[] b : botoes) {
                           float x = (float) b[1] * W, y = (float) b[2] * H;
                           float w = (float) b[3] * W, h = (float) b[4] * H;
-                          caixa(c, b[0].equals("Zeqa") ? GREEN : RED, x, y, w, h);
+                          caixa(c, b[0].equals("Zeqa") ? GREEN : OURO, x, y, w, h);
                           caixa(c, 0xFF26262B, x + 3, y + 3, w - 6, h - 6);
-                          p.setColor(Color.WHITE);
+                          p.setColor(((String) b[0]).startsWith("Partida") ? OURO : Color.WHITE);
                           p.setTextSize(H * .036f);
                           c.drawText((String) b[0], x + w / 2, y + h / 2 + H * .013f, p);
                       }
@@ -139,6 +162,10 @@ jobs:
               }
           }
           EOF
+      - name: Copiar o fundo (se existir)
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -f repo/fundo.png ]; then cp repo/fundo.png app/src/main/assets/; fi
       - name: Compilar
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
