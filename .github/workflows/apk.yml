@@ -19,6 +19,7 @@ jobs:
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           include ':app'
+          rootProject.name = 'meulauncher'
           EOF
           cat > app/build.gradle <<'EOF'
           plugins { id 'com.android.application' version '8.5.2' }
