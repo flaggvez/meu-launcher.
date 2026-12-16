@@ -58,6 +58,12 @@ jobs:
           import android.view.MotionEvent;
           import android.view.View;
           import android.widget.Toast;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Comparator;
+          import java.util.HashMap;
 
           public class MainActivity extends Activity {
               @Override protected void onCreate(Bundle b) {
@@ -74,53 +80,211 @@ jobs:
 
               void aviso(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
 
+              void zeqa() { abrir("minecraft://connect/?serverUrl=zeqa.net&serverPort=19132"); }
+
+              // Uma parte do corpo: caixa, posição na skin e se é a camada de cima.
+              static class Parte {
+                  float[] c; int[] uv; boolean cima;
+                  Parte(float[] c, int[] uv, boolean cima) { this.c = c; this.uv = uv; this.cima = cima; }
+              }
+
+              static class Face {
+                  float[] x = new float[4], y = new float[4];
+                  float z; Bitmap bmp;
+              }
+
               class Tela extends View {
                   final Paint p = new Paint();
-                  final Bitmap fundo, barra, ranked, comecar, config, ranks;
-                  // imagens: esquerda, topo, direita, base (fração da tela)
+                  final HashMap<String, Bitmap> imgs = new HashMap<>();
+                  final HashMap<String, Bitmap> cortes = new HashMap<>();
+                  final ArrayList<Parte> partes = new ArrayList<>();
+                  Bitmap skin;
+                  String nome = "PLAYER";
+                  float yaw = 25, pitch = 12, inicioX, inicioY, ultimoX;
+                  boolean arrastando, moveu;
+                  int aba = 0;
+
+                  // posições dentro de barra.png (1101 de largura, a partir de x=121)
+                  final String[] navNome = {"home", "mods", "community", "cosmetics", "hosting", "store"};
+                  final String[] navTexto = {"Home", "Mods", "Community", "Cosmetics", "Hosting", "Store"};
+                  final int[][] navX = {{211, 260}, {264, 331}, {338, 416}, {422, 500}, {507, 571}, {947, 1002}};
+                  final int[] zeqaX = {727, 793}, contaX = {799, 941}, fullX = {1101, 1124},
+                          linkX = {1130, 1152}, engX = {1158, 1181}, sairX = {1187, 1210};
                   final float[] rBarra = {.017f, .005f, .993f, .088f};
-                  final float[] rRanked = {.284f, .590f, .754f, .713f};
-                  final float[] rComecar = {.293f, .718f, .501f, .837f};
-                  final float[] rConfig = {.505f, .713f, .561f, .837f};
-                  final float[] rRanks = {.566f, .718f, .740f, .830f};
-                  // itens da barra: início e fim em pixels dentro de barra.png (1098 de largura)
-                  final Object[][] itens = {
-                      {"RustyBed", 11, 80}, {"Home", 90, 151}, {"Mods", 156, 201},
-                      {"Community", 207, 285}, {"Cosmetics", 291, 369}, {"Hosting", 374, 439},
-                      {"Zeqa", 591, 656}, {"Conta", 661, 752}, {"Store", 806, 859},
-                      {"Sair", 1039, 1066}
-                  };
+                  final float[] rFila = {.284f, .590f, .754f, .713f};
+                  final float[] rAtivo = {.293f, .718f, .501f, .837f};
+                  final float[] rEng = {.505f, .713f, .561f, .837f};
+                  final float[] rRank = {.566f, .718f, .740f, .830f};
+                  final float[] rBoneco = {.28f, .11f, .72f, .58f};
 
                   Tela(Context c) {
                       super(c);
                       p.setFilterBitmap(false);
-                      fundo = ler("fundo.png"); barra = ler("barra.png"); ranked = ler("ranked.png");
-                      comecar = ler("comecar.png"); config = ler("config.png"); ranks = ler("ranks.png");
+                      String[] lista = {"fundo", "barra", "queue", "active", "overall", "gear",
+                              "home_on", "home_off", "mods_on", "mods_off", "community_on", "community_off",
+                              "cosmetics_on", "cosmetics_off", "hosting_on", "hosting_off",
+                              "store_on", "store_off"};
+                      for (String n : lista) imgs.put(n, ler(n + ".png"));
+                      skin = ajustar(ler("skin.png"));
+                      boolean real = skin != null;
+                      if (!real) skin = padrao();
+                      montar(real, skin.getHeight() == 32);
+                      try {
+                          BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("nome.txt")));
+                          String l = r.readLine();
+                          if (l != null && l.trim().length() > 0) nome = l.trim();
+                      } catch (Exception e) { }
                   }
 
-                  Bitmap ler(String nome) {
-                      try { return BitmapFactory.decodeStream(getContext().getAssets().open(nome)); }
+                  Bitmap ler(String n) {
+                      try { return BitmapFactory.decodeStream(getContext().getAssets().open(n)); }
                       catch (Exception e) { return null; }
                   }
 
+                  Bitmap ajustar(Bitmap b) {
+                      if (b == null) return null;
+                      if (b.getWidth() == 64 && (b.getHeight() == 64 || b.getHeight() == 32)) return b;
+                      if (b.getWidth() < 64 || b.getHeight() * 2 < b.getWidth()) return null;
+                      int h = b.getHeight() * 2 == b.getWidth() ? 32 : 64;
+                      return Bitmap.createScaledBitmap(b, 64, h, false);
+                  }
+
+                  Bitmap padrao() {
+                      Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+                      Canvas c = new Canvas(b);
+                      Paint q = new Paint();
+                      q.setColor(0xFFD9A066); c.drawRect(0, 0, 32, 16, q);
+                      q.setColor(0xFF3B2416); c.drawRect(8, 0, 16, 8, q); c.drawRect(8, 8, 16, 10, q);
+                      c.drawRect(24, 8, 32, 16, q); c.drawRect(0, 8, 8, 10, q); c.drawRect(16, 8, 24, 10, q);
+                      q.setColor(0xFF8E2430);
+                      c.drawRect(16, 16, 40, 32, q); c.drawRect(40, 16, 56, 32, q); c.drawRect(32, 48, 48, 64, q);
+                      q.setColor(0xFF2B2F55);
+                      c.drawRect(0, 16, 16, 32, q); c.drawRect(16, 48, 32, 64, q);
+                      return b;
+                  }
+
+                  void parte(float x0, float y0, float z0, float x1, float y1, float z1,
+                             int u, int v, int w, int h, int d, float g, boolean cima) {
+                      float[] c = {x0 - g, y0 - g, z0 - g, x1 + g, y1 + g, z1 + g};
+                      int[] uv = {u, v, w, h, d};
+                      partes.add(new Parte(c, uv, cima));
+                  }
+
+                  void montar(boolean real, boolean legado) {
+                      boolean camada = real && !legado;
+                      parte(-4, 24, -4, 4, 32, 4, 0, 0, 8, 8, 8, 0, false);
+                      if (real) parte(-4, 24, -4, 4, 32, 4, 32, 0, 8, 8, 8, .5f, true);
+                      parte(-4, 12, -2, 4, 24, 2, 16, 16, 8, 12, 4, 0, false);
+                      parte(-8, 12, -2, -4, 24, 2, 40, 16, 4, 12, 4, 0, false);
+                      parte(-4, 0, -2, 0, 12, 2, 0, 16, 4, 12, 4, 0, false);
+                      if (legado) {
+                          parte(4, 12, -2, 8, 24, 2, 40, 16, 4, 12, 4, 0, false);
+                          parte(0, 0, -2, 4, 12, 2, 0, 16, 4, 12, 4, 0, false);
+                      } else {
+                          parte(4, 12, -2, 8, 24, 2, 32, 48, 4, 12, 4, 0, false);
+                          parte(0, 0, -2, 4, 12, 2, 16, 48, 4, 12, 4, 0, false);
+                      }
+                      if (camada) {
+                          parte(-4, 12, -2, 4, 24, 2, 16, 32, 8, 12, 4, .25f, true);
+                          parte(-8, 12, -2, -4, 24, 2, 40, 32, 4, 12, 4, .25f, true);
+                          parte(-4, 0, -2, 0, 12, 2, 0, 32, 4, 12, 4, .25f, true);
+                          parte(4, 12, -2, 8, 24, 2, 48, 48, 4, 12, 4, .25f, true);
+                          parte(0, 0, -2, 4, 12, 2, 0, 48, 4, 12, 4, .25f, true);
+                      }
+                  }
+
+                  Bitmap corte(int x, int y, int w, int h) {
+                      String k = x + "," + y + "," + w + "," + h;
+                      Bitmap b = cortes.get(k);
+                      if (b == null) {
+                          b = Bitmap.createBitmap(skin, x, y, w, h);
+                          cortes.put(k, b);
+                      }
+                      return b;
+                  }
+
+                  float[][] cantos(int f, float[] c) {
+                      float x0 = c[0], y0 = c[1], z0 = c[2], x1 = c[3], y1 = c[4], z1 = c[5];
+                      switch (f) {
+                          case 0: return new float[][]{{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
+                          case 1: return new float[][]{{x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0}};
+                          case 2: return new float[][]{{x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, {x0, y0, z0}};
+                          case 3: return new float[][]{{x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}, {x0, y0, z1}};
+                          case 4: return new float[][]{{x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, {x1, y0, z1}};
+                          default: return new float[][]{{x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, {x1, y0, z0}};
+                      }
+                  }
+
+                  void modelo(Canvas cv, float cx, float cy, float escala) {
+                      double ya = Math.toRadians(yaw), pi = Math.toRadians(pitch);
+                      float cyw = (float) Math.cos(ya), syw = (float) Math.sin(ya);
+                      float cp = (float) Math.cos(pi), sp = (float) Math.sin(pi);
+                      ArrayList<Face> faces = new ArrayList<>();
+                      for (Parte pt : partes) {
+                          int u = pt.uv[0], v = pt.uv[1], w = pt.uv[2], h = pt.uv[3], d = pt.uv[4];
+                          int[][] ret = {{u + d, v, w, d}, {u + d + w, v, w, d}, {u, v + d, d, h},
+                                  {u + d, v + d, w, h}, {u + d + w, v + d, d, h}, {u + d + w + d, v + d, w, h}};
+                          for (int f = 0; f < 6; f++) {
+                              float[][] k = cantos(f, pt.c);
+                              Face fc = new Face();
+                              float soma = 0;
+                              for (int i = 0; i < 4; i++) {
+                                  float x = k[i][0], y = k[i][1] - 16, z = k[i][2];
+                                  float xr = x * cyw + z * syw, zr = -x * syw + z * cyw;
+                                  float yr = y * cp - zr * sp, zz = y * sp + zr * cp;
+                                  float s = 120f / (120f - zz);
+                                  fc.x[i] = cx + xr * escala * s;
+                                  fc.y[i] = cy - yr * escala * s;
+                                  soma += zz;
+                              }
+                              float cruz = (fc.x[1] - fc.x[0]) * (fc.y[2] - fc.y[1])
+                                      - (fc.y[1] - fc.y[0]) * (fc.x[2] - fc.x[1]);
+                              if (cruz <= 0) continue;
+                              fc.z = soma / 4 + (pt.cima ? .3f : 0);
+                              int[] r = ret[f];
+                              if (r[1] + r[3] > skin.getHeight()) continue;
+                              fc.bmp = corte(r[0], r[1], r[2], r[3]);
+                              faces.add(fc);
+                          }
+                      }
+                      Collections.sort(faces, new Comparator<Face>() {
+                          public int compare(Face a, Face b) { return Float.compare(a.z, b.z); }
+                      });
+                      float[] vs = new float[25 * 2];
+                      for (Face fc : faces) {
+                          for (int i = 0; i <= 4; i++) {
+                              for (int j = 0; j <= 4; j++) {
+                                  float a = j / 4f, b = i / 4f;
+                                  float tx = fc.x[0] + (fc.x[1] - fc.x[0]) * a, ty = fc.y[0] + (fc.y[1] - fc.y[0]) * a;
+                                  float bx = fc.x[3] + (fc.x[2] - fc.x[3]) * a, by = fc.y[3] + (fc.y[2] - fc.y[3]) * a;
+                                  vs[(i * 5 + j) * 2] = tx + (bx - tx) * b;
+                                  vs[(i * 5 + j) * 2 + 1] = ty + (by - ty) * b;
+                              }
+                          }
+                          cv.drawBitmapMesh(fc.bmp, 4, 4, vs, 0, null, 0, p);
+                      }
+                  }
+
                   RectF area(float[] r) {
-                      return new RectF(r[0] * getWidth(), r[1] * getHeight(),
-                              r[2] * getWidth(), r[3] * getHeight());
+                      return new RectF(r[0] * getWidth(), r[1] * getHeight(), r[2] * getWidth(), r[3] * getHeight());
                   }
 
-                  void imagem(Canvas c, Bitmap b, float[] r, String nome) {
-                      if (b != null) { c.drawBitmap(b, null, area(r), p); return; }
-                      RectF a = area(r);
+                  RectF naBarra(int x0, int x1, boolean cheio) {
+                      RectF b = area(rBarra);
+                      float k = b.width() / 1101f;
+                      float t = cheio ? b.top : b.top + b.height() * 12f / 50f;
+                      float bt = cheio ? b.bottom : b.top + b.height() * 40f / 50f;
+                      return new RectF(b.left + (x0 - 121) * k, t, b.left + (x1 - 121) * k, bt);
+                  }
+
+                  void imagem(Canvas c, String nome, RectF r) {
+                      Bitmap b = imgs.get(nome);
+                      if (b != null) { c.drawBitmap(b, null, r, p); return; }
                       p.setColor(0xFF26262B);
-                      c.drawRect(a, p);
+                      c.drawRect(r, p);
                       p.setColor(Color.WHITE);
-                      p.setTextSize(getHeight() * .03f);
-                      c.drawText("falta " + nome, a.centerX(), a.centerY(), p);
-                  }
-
-                  void caixa(Canvas c, int cor, float x, float y, float w, float h) {
-                      p.setColor(cor);
-                      c.drawRect(x, y, x + w, y + h, p);
+                      p.setTextSize(getHeight() * .028f);
+                      c.drawText("falta " + nome, r.centerX(), r.centerY(), p);
                   }
 
                   @Override protected void onDraw(Canvas c) {
@@ -128,66 +292,81 @@ jobs:
                       c.drawColor(0xFF12101C);
                       p.setTextAlign(Paint.Align.CENTER);
                       p.setFakeBoldText(true);
+                      Bitmap fundo = imgs.get("fundo");
                       if (fundo != null) {
-                          // preenche a tela sem esticar
                           float s = Math.max(W / fundo.getWidth(), H / fundo.getHeight());
                           float w = fundo.getWidth() * s, h = fundo.getHeight() * s;
-                          c.drawBitmap(fundo, null,
-                                  new RectF((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2), p);
+                          c.drawBitmap(fundo, null, new RectF((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2), p);
                       }
+                      imagem(c, "barra", area(rBarra));
+                      for (int i = 0; i < navNome.length; i++) {
+                          imagem(c, navNome[i] + (i == aba ? "_on" : "_off"), naBarra(navX[i][0], navX[i][1], false));
+                      }
+                      imagem(c, "queue", area(rFila));
+                      imagem(c, "active", area(rAtivo));
+                      imagem(c, "gear", area(rEng));
+                      imagem(c, "overall", area(rRank));
                       p.setColor(Color.WHITE);
-                      p.setTextSize(H * .05f);
-                      c.drawText("PLAYER", W / 2, H * .20f, p);
-                      // boneco acenando, em unidades u
-                      float u = H * .0115f, m = W / 2, t = H * .22f;
-                      caixa(c, 0xFFD9A066, m - 4*u, t, 8*u, 8*u);
-                      caixa(c, 0xFF3B2416, m - 4*u, t, 8*u, 2*u);
-                      caixa(c, 0xFF8E2430, m - 4*u, t + 8*u, 8*u, 12*u);
-                      caixa(c, 0xFF6E1C26, m - 8*u, t + 8*u, 4*u, 12*u);
-                      caixa(c, 0xFF6E1C26, m + 4*u, t + 2*u, 4*u, 10*u);
-                      caixa(c, 0xFFD9A066, m + 4*u, t, 4*u, 3*u);
-                      caixa(c, 0xFF2B2F55, m - 4*u, t + 20*u, 4*u, 12*u);
-                      caixa(c, 0xFF23264A, m, t + 20*u, 4*u, 12*u);
-                      p.setColor(Color.WHITE);
-                      imagem(c, barra, rBarra, "barra.png");
-                      imagem(c, ranked, rRanked, "ranked.png");
-                      imagem(c, comecar, rComecar, "comecar.png");
-                      imagem(c, config, rConfig, "config.png");
-                      imagem(c, ranks, rRanks, "ranks.png");
+                      p.setShadowLayer(H * .006f, 0, 0, 0xFF000000);
+                      p.setTextSize(H * .055f);
+                      c.drawText(nome, W / 2, H * .17f, p);
+                      p.setShadowLayer(0, 0, 0, 0);
+                      RectF bo = area(rBoneco);
+                      if (!arrastando) yaw += .5f;
+                      modelo(c, bo.centerX(), bo.centerY() + H * .03f, bo.height() / 40f);
+                      postInvalidateOnAnimation();
                   }
 
                   @Override public boolean onTouchEvent(MotionEvent e) {
-                      if (e.getAction() != MotionEvent.ACTION_UP) return true;
                       float x = e.getX(), y = e.getY();
-                      if (area(rRanked).contains(x, y)) zeqa();
-                      else if (area(rComecar).contains(x, y)) abrir("minecraft://");
-                      else if (area(rConfig).contains(x, y)) aviso("Configurações: em breve");
-                      else if (area(rRanks).contains(x, y)) aviso("Ranks: em breve");
-                      else {
-                          RectF b = area(rBarra);
-                          if (!b.contains(x, y)) return true;
-                          float px = (x - b.left) / b.width() * 1098;
-                          for (Object[] i : itens) {
-                              if (px < (int) i[1] || px > (int) i[2]) continue;
-                              String n = (String) i[0];
-                              if (n.equals("Zeqa")) zeqa();
-                              else if (n.equals("Conta")) abrir("minecraft://");
-                              else if (n.equals("Sair")) finish();
-                              else aviso(n + ": em breve");
+                      if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                          inicioX = x; inicioY = y; ultimoX = x; moveu = false;
+                          arrastando = area(rBoneco).contains(x, y);
+                      } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                          if (arrastando) {
+                              yaw += (x - ultimoX) * .7f;
+                              ultimoX = x;
+                              if (Math.abs(x - inicioX) > 12) moveu = true;
                           }
+                      } else if (e.getAction() == MotionEvent.ACTION_UP) {
+                          boolean tocou = !moveu;
+                          arrastando = false;
+                          if (tocou) toque(x, y);
                       }
                       return true;
                   }
 
-                  void zeqa() { abrir("minecraft://connect/?serverUrl=zeqa.net&serverPort=19132"); }
+                  void toque(float x, float y) {
+                      if (area(rFila).contains(x, y) || area(rAtivo).contains(x, y)) { zeqa(); return; }
+                      if (area(rEng).contains(x, y)) { aviso("Configurações: em breve"); return; }
+                      if (area(rRank).contains(x, y)) { aviso("Ranks: em breve"); return; }
+                      if (!area(rBarra).contains(x, y)) return;
+                      for (int i = 0; i < navNome.length; i++) {
+                          if (naBarra(navX[i][0], navX[i][1], true).contains(x, y)) {
+                              aba = i;
+                              if (i > 0) aviso(navTexto[i] + ": em breve");
+                              return;
+                          }
+                      }
+                      if (naBarra(zeqaX[0], zeqaX[1], true).contains(x, y)) zeqa();
+                      else if (naBarra(contaX[0], contaX[1], true).contains(x, y)) abrir("minecraft://");
+                      else if (naBarra(sairX[0], sairX[1], true).contains(x, y)) finish();
+                      else if (naBarra(engX[0], engX[1], true).contains(x, y)
+                              || naBarra(linkX[0], linkX[1], true).contains(x, y)
+                              || naBarra(fullX[0], fullX[1], true).contains(x, y)) aviso("Em breve");
+                  }
               }
           }
           EOF
-      - name: Copiar as imagens
+      - name: Copiar imagens, skin, nome e ícone
         run: |
-          mkdir -p app/src/main/assets
-          cp repo/*.png app/src/main/assets/ || echo "sem imagens"
-          if [ -f repo/classificado.png ]; then cp repo/classificado.png app/src/main/assets/ranked.png; fi
+          mkdir -p app/src/main/assets app/src/main/res/mipmap-xxxhdpi
+          cp repo/*.png app/src/main/assets/ || true
+          cp repo/*.txt app/src/main/assets/ || true
+          if [ -f repo/icone.png ]; then
+            cp repo/icone.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+            sed -i 's|<application |<application android:icon="@mipmap/ic_launcher" |' app/src/main/AndroidManifest.xml
+          fi
       - name: Compilar
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
