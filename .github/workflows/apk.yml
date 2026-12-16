@@ -187,6 +187,7 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           cp repo/*.png app/src/main/assets/ || echo "sem imagens"
+          if [ -f repo/classificado.png ]; then cp repo/classificado.png app/src/main/assets/ranked.png; fi
       - name: Compilar
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
