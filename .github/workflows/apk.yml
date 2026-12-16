@@ -363,6 +363,10 @@ jobs:
           mkdir -p app/src/main/assets app/src/main/res/mipmap-xxxhdpi
           cp repo/*.png app/src/main/assets/ || true
           cp repo/*.txt app/src/main/assets/ || true
+          if [ ! -f repo/skin.png ]; then
+            f=$(ls repo/*kin*.png 2>/dev/null | head -1)
+            if [ -n "$f" ]; then cp "$f" app/src/main/assets/skin.png; fi
+          fi
           if [ -f repo/icone.png ]; then
             cp repo/icone.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
             sed -i 's|<application |<application android:icon="@mipmap/ic_launcher" |' app/src/main/AndroidManifest.xml
