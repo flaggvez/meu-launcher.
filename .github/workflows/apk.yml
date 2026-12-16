@@ -60,16 +60,13 @@ jobs:
           import android.widget.Toast;
 
           public class MainActivity extends Activity {
-              static final int OURO = 0xFFF2B632, GREEN = 0xFF6EDC46;
-
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
                   setContentView(new Tela(this));
               }
 
-              void zeqa() {
-                  Intent i = new Intent(Intent.ACTION_VIEW,
-                          Uri.parse("minecraft://connect/?serverUrl=zeqa.net&serverPort=19132"));
+              void abrir(String link) {
+                  Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
                   i.setPackage("com.mojang.minecraftpe");
                   try { startActivity(i); }
                   catch (Exception e) { aviso("Instale o Minecraft oficial"); }
@@ -79,24 +76,46 @@ jobs:
 
               class Tela extends View {
                   final Paint p = new Paint();
-                  // nome, x, y, largura, altura (fração da tela)
-                  final Object[][] botoes = {
-                      {"RustyBed", .00f, .03f, .10f, .09f}, {"Home", .10f, .03f, .07f, .09f},
-                      {"Mods", .17f, .03f, .07f, .09f}, {"Community", .24f, .03f, .13f, .09f},
-                      {"Cosmetics", .37f, .03f, .13f, .09f}, {"Hosting", .50f, .03f, .11f, .09f},
-                      {"Zeqa", .64f, .03f, .10f, .09f},
-                      {"Conta", .74f, .03f, .10f, .09f}, {"Store", .86f, .03f, .12f, .09f},
-                      {"Partida Ranqueada", .29f, .67f, .42f, .13f},
-                      {"Começar", .29f, .82f, .19f, .11f}, {"≡", .49f, .82f, .06f, .11f},
-                      {"Ranks", .56f, .82f, .15f, .11f}
+                  final Bitmap fundo, barra, ranked, comecar, config, ranks;
+                  // imagens: esquerda, topo, direita, base (fração da tela)
+                  final float[] rBarra = {.017f, .005f, .993f, .088f};
+                  final float[] rRanked = {.284f, .590f, .754f, .713f};
+                  final float[] rComecar = {.293f, .718f, .501f, .837f};
+                  final float[] rConfig = {.505f, .713f, .561f, .837f};
+                  final float[] rRanks = {.566f, .718f, .740f, .830f};
+                  // itens da barra: início e fim em pixels dentro de barra.png (1098 de largura)
+                  final Object[][] itens = {
+                      {"RustyBed", 11, 80}, {"Home", 90, 151}, {"Mods", 156, 201},
+                      {"Community", 207, 285}, {"Cosmetics", 291, 369}, {"Hosting", 374, 439},
+                      {"Zeqa", 591, 656}, {"Conta", 661, 752}, {"Store", 806, 859},
+                      {"Sair", 1039, 1066}
                   };
 
-                  Bitmap fundo;
-                  
                   Tela(Context c) {
                       super(c);
-                      try { fundo = BitmapFactory.decodeStream(c.getAssets().open("fundo.png")); }
-                      catch (Exception e) { fundo = null; }
+                      p.setFilterBitmap(false);
+                      fundo = ler("fundo.png"); barra = ler("barra.png"); ranked = ler("ranked.png");
+                      comecar = ler("comecar.png"); config = ler("config.png"); ranks = ler("ranks.png");
+                  }
+
+                  Bitmap ler(String nome) {
+                      try { return BitmapFactory.decodeStream(getContext().getAssets().open(nome)); }
+                      catch (Exception e) { return null; }
+                  }
+
+                  RectF area(float[] r) {
+                      return new RectF(r[0] * getWidth(), r[1] * getHeight(),
+                              r[2] * getWidth(), r[3] * getHeight());
+                  }
+
+                  void imagem(Canvas c, Bitmap b, float[] r, String nome) {
+                      if (b != null) { c.drawBitmap(b, null, area(r), p); return; }
+                      RectF a = area(r);
+                      p.setColor(0xFF26262B);
+                      c.drawRect(a, p);
+                      p.setColor(Color.WHITE);
+                      p.setTextSize(getHeight() * .03f);
+                      c.drawText("falta " + nome, a.centerX(), a.centerY(), p);
                   }
 
                   void caixa(Canvas c, int cor, float x, float y, float w, float h) {
@@ -106,36 +125,21 @@ jobs:
 
                   @Override protected void onDraw(Canvas c) {
                       float W = getWidth(), H = getHeight();
-                      // fundo original: céu dourado, estrelas e montanhas
-                      p.setShader(new LinearGradient(0, 0, 0, H, 0xFF12101C, 0xFF8A5A12, Shader.TileMode.CLAMP));
-                      c.drawRect(0, 0, W, H, p);
-                      p.setShader(null);
-                      for (int i = 0; i < 40; i++)
-                          caixa(c, 0x99FFE9A8, (i * 137 % 100) * W / 100, (i * 53 % 45) * H / 100, H * .006f, H * .006f);
-                      float[] picos = {.62f, .50f, .66f, .46f, .60f, .53f, .68f, .48f, .63f};
-                      Path serra = new Path();
-                      serra.moveTo(0, H);
-                      for (int i = 0; i < picos.length; i++) serra.lineTo(i * W / 8, picos[i] * H);
-                      serra.lineTo(W, H);
-                      p.setColor(0xFF241A0E);
-                      c.drawPath(serra, p);
+                      c.drawColor(0xFF12101C);
                       p.setTextAlign(Paint.Align.CENTER);
                       p.setFakeBoldText(true);
-                      if (fundo != null) c.drawBitmap(fundo, null, new RectF(0, 0, W, H), p);
-                      for (Object[] b : botoes) {
-                          float x = (float) b[1] * W, y = (float) b[2] * H;
-                          float w = (float) b[3] * W, h = (float) b[4] * H;
-                          caixa(c, b[0].equals("Zeqa") ? GREEN : OURO, x, y, w, h);
-                          caixa(c, 0xFF26262B, x + 3, y + 3, w - 6, h - 6);
-                          p.setColor(((String) b[0]).startsWith("Partida") ? OURO : Color.WHITE);
-                          p.setTextSize(H * .036f);
-                          c.drawText((String) b[0], x + w / 2, y + h / 2 + H * .013f, p);
+                      if (fundo != null) {
+                          // preenche a tela sem esticar
+                          float s = Math.max(W / fundo.getWidth(), H / fundo.getHeight());
+                          float w = fundo.getWidth() * s, h = fundo.getHeight() * s;
+                          c.drawBitmap(fundo, null,
+                                  new RectF((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2), p);
                       }
                       p.setColor(Color.WHITE);
-                      p.setTextSize(H * .055f);
-                      c.drawText("PLAYER", W / 2, H * .21f, p);
+                      p.setTextSize(H * .05f);
+                      c.drawText("PLAYER", W / 2, H * .20f, p);
                       // boneco acenando, em unidades u
-                      float u = H * .0125f, m = W / 2, t = H * .25f;
+                      float u = H * .0115f, m = W / 2, t = H * .22f;
                       caixa(c, 0xFFD9A066, m - 4*u, t, 8*u, 8*u);
                       caixa(c, 0xFF3B2416, m - 4*u, t, 8*u, 2*u);
                       caixa(c, 0xFF8E2430, m - 4*u, t + 8*u, 8*u, 12*u);
@@ -144,28 +148,45 @@ jobs:
                       caixa(c, 0xFFD9A066, m + 4*u, t, 4*u, 3*u);
                       caixa(c, 0xFF2B2F55, m - 4*u, t + 20*u, 4*u, 12*u);
                       caixa(c, 0xFF23264A, m, t + 20*u, 4*u, 12*u);
+                      p.setColor(Color.WHITE);
+                      imagem(c, barra, rBarra, "barra.png");
+                      imagem(c, ranked, rRanked, "ranked.png");
+                      imagem(c, comecar, rComecar, "comecar.png");
+                      imagem(c, config, rConfig, "config.png");
+                      imagem(c, ranks, rRanks, "ranks.png");
                   }
 
                   @Override public boolean onTouchEvent(MotionEvent e) {
                       if (e.getAction() != MotionEvent.ACTION_UP) return true;
-                      float x = e.getX() / getWidth(), y = e.getY() / getHeight();
-                      for (Object[] b : botoes) {
-                          if (x < (float) b[1] || y < (float) b[2]
-                                  || x > (float) b[1] + (float) b[3]
-                                  || y > (float) b[2] + (float) b[4]) continue;
-                          String n = (String) b[0];
-                          if (n.equals("Zeqa") || n.equals("Começar") || n.startsWith("Partida")) zeqa();
-                          else aviso(n + ": em breve");
+                      float x = e.getX(), y = e.getY();
+                      if (area(rRanked).contains(x, y)) zeqa();
+                      else if (area(rComecar).contains(x, y)) abrir("minecraft://");
+                      else if (area(rConfig).contains(x, y)) aviso("Configurações: em breve");
+                      else if (area(rRanks).contains(x, y)) aviso("Ranks: em breve");
+                      else {
+                          RectF b = area(rBarra);
+                          if (!b.contains(x, y)) return true;
+                          float px = (x - b.left) / b.width() * 1098;
+                          for (Object[] i : itens) {
+                              if (px < (int) i[1] || px > (int) i[2]) continue;
+                              String n = (String) i[0];
+                              if (n.equals("Zeqa")) zeqa();
+                              else if (n.equals("Conta")) abrir("minecraft://");
+                              else if (n.equals("Sair")) finish();
+                              else aviso(n + ": em breve");
+                          }
                       }
                       return true;
                   }
+
+                  void zeqa() { abrir("minecraft://connect/?serverUrl=zeqa.net&serverPort=19132"); }
               }
           }
           EOF
-      - name: Copiar o fundo (se existir)
+      - name: Copiar as imagens
         run: |
           mkdir -p app/src/main/assets
-          if [ -f repo/fundo.png ]; then cp repo/fundo.png app/src/main/assets/; fi
+          cp repo/*.png app/src/main/assets/ || echo "sem imagens"
       - name: Compilar
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
